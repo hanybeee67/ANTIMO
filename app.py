@@ -1,4 +1,9 @@
+import sys
 import os
+# basicsr 라이브러리와 최신 torchvision 호환성 이슈 해결을 위한 패치
+import torchvision.transforms.functional as TF
+sys.modules['torchvision.transforms.functional_tensor'] = sys.modules.get('torchvision.transforms.functional', TF)
+
 import cv2
 import torch
 import numpy as np
