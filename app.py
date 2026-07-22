@@ -1,20 +1,4 @@
 import os
-import sys
-import subprocess
-
-# 1. 필수 라이브러리 자동 설치 확인
-required_packages = ["torch", "torchvision", "opencv-python", "numpy", "gradio", "gfpgan", "realesrgan", "tqdm"]
-
-def install_packages():
-    for package in required_packages:
-        try:
-            __import__(package.replace("-", "_"))
-        except ImportError:
-            print(f"[{package}] 라이브러리 설치 중...")
-            subprocess.check_call([sys.executable, "-m", "pip", "install", package])
-
-install_packages()
-
 import cv2
 import torch
 import numpy as np
@@ -22,7 +6,7 @@ import gradio as gr
 from tqdm import tqdm
 from gfpgan import GFPGANer
 
-# 2. GFPGAN 모델 가동 설정
+# 1. GFPGAN 모델 가동 설정
 restorer = None
 
 def get_sr_model():
@@ -30,6 +14,7 @@ def get_sr_model():
     if restorer is None:
         print("GFPGAN 모델 가중치를 로드 중입니다...")
         model_path = 'https://github.com/TencentARC/GFPGAN/releases/download/v1.3.0/GFPGANv1.3.pth'
+        # 다운로드가 안되어 있으면 gfpgan이 자동 다운로드 시도합니다
         restorer = GFPGANer(
             model_path=model_path,
             upscale=2,
@@ -39,7 +24,7 @@ def get_sr_model():
         )
     return restorer
 
-# 3. 비디오 처리 코어 로직
+# 2. 비디오 처리 코어 로직
 def process_video(video_path, progress=gr.Progress(track_tqdm=True)):
     if not video_path or not os.path.exists(video_path):
         return None, "오류: 동영상 파일을 찾을 수 없습니다."
@@ -78,19 +63,98 @@ def process_video(video_path, progress=gr.Progress(track_tqdm=True)):
 
     return output_path, "✅ 2차 국소 수퍼 레솔루션 정밀 처리가 완료되었습니다!"
 
-# 4. Gradio UI 구성 및 실행
-with gr.Blocks(title="2차 국소 SR Refiner") as demo:
-    gr.Markdown("## 🎬 1차 인페인팅 동영상 2차 수퍼 레솔루션(SR) 정밀 처리기")
-    gr.Markdown("1차 인페인팅/복원 완료된 동영상을 입력하면, 복원 영역을 탐지하여 2차 디테일 강화(GFPGAN SR)를 진행합니다.")
+# 3. 세련된 UI/UX 구성 (Custom CSS)
+custom_css = """
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+
+/* 애니메이션 그라데이션 배경 */
+body, .gradio-container {
+    background: linear-gradient(-45deg, #0f172a, #1e1b4b, #312e81, #0f172a) !important;
+    background-size: 400% 400% !important;
+    animation: gradientBG 15s ease infinite !important;
+    font-family: 'Inter', sans-serif !important;
+    color: #e2e8f0 !important;
+}
+
+@keyframes gradientBG {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+}
+
+/* 글래스모피즘(Glassmorphism) 패널 효과 */
+.gradio-container .form, .gradio-container .panel {
+    background: rgba(255, 255, 255, 0.03) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2) !important;
+}
+
+/* 제목 텍스트 스타일링 */
+.header-title h1 {
+    font-size: 2.8rem !important;
+    font-weight: 800 !important;
+    background: -webkit-linear-gradient(45deg, #60a5fa, #c084fc);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-align: center;
+    margin-bottom: 0.5rem;
+}
+.header-subtitle p {
+    text-align: center;
+    color: #94a3b8 !important;
+    font-size: 1.1rem;
+    margin-bottom: 2rem;
+}
+
+/* 세련된 버튼 스타일 및 마이크로 애니메이션 */
+button.primary {
+    background: linear-gradient(135deg, #6366f1, #a855f7) !important;
+    border: none !important;
+    color: white !important;
+    font-weight: 600 !important;
+    border-radius: 8px !important;
+    transition: all 0.3s ease !important;
+    box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3) !important;
+}
+button.primary:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.6) !important;
+}
+
+/* 비디오 컴포넌트 둥근 모서리 처리 */
+.video-container {
+    border-radius: 12px !important;
+    overflow: hidden !important;
+    border: 1px solid rgba(255,255,255,0.05) !important;
+}
+"""
+
+theme = gr.themes.Soft(
+    primary_hue="indigo",
+    secondary_hue="purple",
+    neutral_hue="slate",
+    font=[gr.themes.GoogleFont("Inter"), "sans-serif"]
+)
+
+with gr.Blocks(title="AI Detail Refiner", css=custom_css, theme=theme) as demo:
+    with gr.Column(elem_classes=["header-title"]):
+        gr.Markdown("# ✨ AI Detail Refiner")
+    with gr.Column(elem_classes=["header-subtitle"]):
+        gr.Markdown("일차적으로 모자이크가 제거된 동영상의 영역을 스마트하게 탐지하여, **마치 원본처럼 생생하고 자연스러운 디테일**을 복원해 줍니다.")
     
     with gr.Row():
         with gr.Column():
-            input_video = gr.Video(label="1차 처리된 동영상 업로드")
-            btn_process = gr.Button("2차 SR 정밀 처리 시작", variant="primary")
+            gr.Markdown("### 📥 입력 (Input)")
+            input_video = gr.Video(label="모자이크가 1차 제거된 동영상 업로드", elem_classes=["video-container"])
+            btn_process = gr.Button("🚀 AI 디테일 정밀 복원 시작", variant="primary", size="lg")
         
         with gr.Column():
-            output_video = gr.Video(label="2차 SR 처리 결과물")
-            status_text = gr.Textbox(label="진행 상태", interactive=False)
+            gr.Markdown("### 📤 출력 (Output)")
+            output_video = gr.Video(label="디테일이 복원된 최종 결과물", elem_classes=["video-container"])
+            status_text = gr.Textbox(label="상태 및 진행 상황", interactive=False)
 
     btn_process.click(
         fn=process_video,
@@ -99,5 +163,6 @@ with gr.Blocks(title="2차 국소 SR Refiner") as demo:
     )
 
 if __name__ == "__main__":
-    # 로컬 웹 서버 실행 (브라우저 주소: http://localhost:7860)
-    demo.launch(server_name="0.0.0.0", port=7860, share=False)
+    # Render 환경 변수 포트 지원 및 호스트 설정
+    port = int(os.environ.get("PORT", 7860))
+    demo.launch(server_name="0.0.0.0", port=port)
